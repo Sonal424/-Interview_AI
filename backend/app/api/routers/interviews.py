@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Body, UploadFile, File
 import fitz
 from app.api.dependencies.auth import get_current_user
-from app.services import gemini_service, nlp_service
+from app.services import llm_service, nlp_service
 from app.models.session import Session
 from app.models.user import User
 
@@ -19,7 +19,7 @@ async def start_session(
     # To keep it robust, we won't strictly enforce user_id link for now if not populated.
     
     try:
-        question_data = gemini_service.generate_question(role=role, mode=mode, resume_text=resume_text, history=[])
+        question_data = llm_service.generate_question(role=role, mode=mode, resume_text=resume_text, history=[])
     except Exception as e:
         error_msg = str(e).lower()
         if "quota" in error_msg or "429" in error_msg or "exhausted" in error_msg:
@@ -73,7 +73,7 @@ async def evaluate_answer(
     current_question = session.questions[-1]
     nlp_metrics = nlp_service.run_nlp_pipeline(answer=user_answer, ideal_answer="")
     
-    evaluation = gemini_service.evaluate_answer(
+    evaluation = llm_service.evaluate_answer(
         question=current_question,
         user_answer=user_answer,
         nlp_metrics=nlp_metrics
@@ -87,7 +87,7 @@ async def evaluate_answer(
     
     if not is_complete:
         history = [{"q": q, "a": a} for q, a in zip(session.questions, session.answers)]
-        q_data = gemini_service.generate_question(role=session.role, mode=session.mode, history=history)
+        q_data = llm_service.generate_question(role=session.role, mode=session.mode, history=history)
         next_question = q_data.get("question", "What is your greatest strength?")
         session.questions.append(next_question)
         

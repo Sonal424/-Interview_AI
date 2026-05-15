@@ -1,5 +1,8 @@
 import google.generativeai as genai
 import json
+import time
+import logging
+from google.api_core import exceptions
 from app.core.config import settings
 
 genai.configure(api_key=settings.GEMINI_API_KEY)
@@ -56,12 +59,25 @@ def generate_question(role: str, mode: str, resume_text: str = "", history: list
 
     Generate the next question as a JSON object.
     """
-    response = model.generate_content(prompt)
-    try:
-        return json.loads(response.text.strip().removeprefix('```json').removesuffix('```').strip())
-    except Exception as e:
-        print(f"Error parsing Gemini response: {e}")
-        return {"question": "Could you tell me more about your experience?", "type": "behavioral", "difficulty": "medium", "ideal_answer_template": ""}
+    
+    max_retries = 3
+    for attempt in range(max_retries):
+        try:
+            response = model.generate_content(prompt)
+            return json.loads(response.text.strip().removeprefix('```json').removesuffix('```').strip())
+        except exceptions.ResourceExhausted:
+            if attempt < max_retries - 1:
+                wait_time = (attempt + 1) * 2
+                logging.warning(f"Gemini API rate limit hit. Retrying in {wait_time}s...")
+                time.sleep(wait_time)
+                continue
+            else:
+                raise
+        except Exception as e:
+            logging.error(f"Error calling Gemini API: {e}")
+            if attempt < max_retries - 1:
+                continue
+            return {"question": "Could you tell me more about your experience?", "type": "behavioral", "difficulty": "medium", "ideal_answer_template": ""}
 
 def evaluate_answer(question: str, user_answer: str, nlp_metrics: dict) -> dict:
     prompt = f"""
@@ -74,9 +90,22 @@ def evaluate_answer(question: str, user_answer: str, nlp_metrics: dict) -> dict:
 
     Evaluate the answer and return the JSON object.
     """
-    response = model.generate_content(prompt)
-    try:
-        return json.loads(response.text.strip().removeprefix('```json').removesuffix('```').strip())
-    except Exception as e:
-        print(f"Error parsing Gemini response: {e}")
-        return {"scores": {"clarity": 0, "relevance": 0, "depth": 0}, "overall": 0, "strengths": [], "improvements": [], "model_answer_hint": ""}
+    
+    max_retries = 3
+    for attempt in range(max_retries):
+        try:
+            response = model.generate_content(prompt)
+            return json.loads(response.text.strip().removeprefix('```json').removesuffix('```').strip())
+        except exceptions.ResourceExhausted:
+            if attempt < max_retries - 1:
+                wait_time = (attempt + 1) * 2
+                logging.warning(f"Gemini API rate limit hit. Retrying in {wait_time}s...")
+                time.sleep(wait_time)
+                continue
+            else:
+                raise
+        except Exception as e:
+            logging.error(f"Error calling Gemini API: {e}")
+            if attempt < max_retries - 1:
+                continue
+            return {"scores": {"clarity": 0, "relevance": 0, "depth": 0}, "overall": 0, "strengths": [], "improvements": [], "model_answer_hint": ""}
